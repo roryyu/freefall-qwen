@@ -33,6 +33,8 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "openai-compatible": ["OPENAI_COMPATIBLE_API_KEY"],
     "deepgram": ["DEEPGRAM_API_KEY"],
     "typesafe": ["TYPESAFE_API_KEY"],
+    # Qwen (千问) decision model, decide/qwen.py.
+    "qwen-decision": ["QWEN_DECISION_API_KEY", "DECISION_API_KEY"],
     "dashscope": ["DASHSCOPE_API_KEY"],
     # Bearer key of a dexter-server started with DEXTER_SERVER_KEY (optional).
     "dexter": ["FREEFALL_DEXTER_KEY"],
@@ -44,6 +46,7 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openrouter": "https://openrouter.ai/api/v1",
     "deepseek": "https://api.deepseek.com",
+    "qwen-decision": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
     "vercel": "https://ai-gateway.vercel.sh/v1",
     "ollama": "http://localhost:11434/v1",
     "lmstudio": "http://localhost:1234/v1",

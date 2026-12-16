@@ -10,6 +10,8 @@ Specs:
                                  e.g. jev:openrouter:typesafe/jev-1.14
   nemotron[:<model>]             NVIDIA Nemotron 3.5 Decision on your own
                                  vLLM or SGLang server (text only, no key)
+  qwen-decision[:<model>]        Qwen (千问) decision model on Alibaba's System
+                                 One endpoint (text only, QWEN_DECISION_API_KEY)
 """
 
 from __future__ import annotations
@@ -34,6 +36,8 @@ DECIDERS: dict[str, str] = {
     "jev": "jev",
     "typesafe": "jev",
     "nemotron": "nemotron",
+    "qwen-decision": "qwen",
+    "qianwen": "qwen",
 }
 
 

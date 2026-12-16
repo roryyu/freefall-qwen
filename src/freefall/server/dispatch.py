@@ -200,6 +200,7 @@ VENDOR_NAMES = {
     "deepseek": "DeepSeek",
     "vercel": "Vercel AI Gateway",
     "typesafe": "Typesafe",
+    "qwen-decision": "Qwen decision",
 }
 
 
