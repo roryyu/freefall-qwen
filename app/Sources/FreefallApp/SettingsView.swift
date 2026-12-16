@@ -184,6 +184,17 @@ struct SettingsView: View {
                 }
             }
             ChatGPTPlanRow(state: state)
+            LabeledContent("Decision model") {
+                Picker("", selection: Binding(get: { state.decider }, set: { name in
+                    guard name != state.decider else { return }
+                    state.decider = name
+                    if let account = BrainLaunch.decider(named: name).keyAccount { keyAccount = account }
+                    state.brainSettingsChanged()
+                })) {
+                    ForEach(BrainLaunch.deciders, id: \.name) { Text($0.name).tag($0.name) }
+                }.labelsHidden().frame(width: 130)
+            }
+            Text(BrainLaunch.decider(named: state.decider).hint).font(T.callout).foregroundStyle(P.ink2)
         }
     }
 
@@ -230,7 +241,7 @@ struct SettingsView: View {
                     }
                 }
                 if keyDraft.saveFailed { Text("Could not save to Keychain. Try again.").foregroundStyle(.red) }
-                Text("Keys stay in your login Keychain. Freefall hands the selected model's key (and the OpenAI key, for voice) only to the brain it starts on this Mac, as that process's environment: never over the network, never to files or logs. Saving a key or changing the model restarts that brain. A brain you start yourself, or a remote one, uses its own environment.")
+                Text("Keys stay in your login Keychain. Freefall hands the selected model's key (and the OpenAI key, for voice, and the decision model's key) only to the brain it starts on this Mac, as that process's environment: never over the network, never to files or logs. Saving a key or changing the model restarts that brain. A brain you start yourself, or a remote one, uses its own environment.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
         }

@@ -11,7 +11,7 @@ import Testing
         #expect(BrainLaunch.spec(provider: "Demo", model: "") == "fake:demo")
         #expect(BrainLaunch.spec(provider: "openai", model: "gpt-6-luna") == "openai:gpt-6-luna")
         #expect(BrainLaunch.keyAccounts == ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
-                                            "DEEPSEEK_API_KEY"])
+                                            "DEEPSEEK_API_KEY", "QWEN_DECISION_API_KEY"])
         #expect(BrainLaunch.spec(provider: "DeepSeek", model: "") == "deepseek:deepseek-flash")
         #expect(BrainLaunch.provider(named: "Demo").keyAccount == nil)
     }
@@ -23,6 +23,21 @@ import Testing
             == ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"])
         #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-live:x") == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
         #expect(!BrainLaunch.brainKeyAccounts(provider: "OpenAI", liveProvider: "openai:x").contains("OPENROUTER_API_KEY"))
+    }
+
+    @Test func deciderAddsItsFlagAndKeyOnlyWhenPicked() {
+        #expect(BrainLaunch.deciderArguments("Automatic") == [])
+        #expect(BrainLaunch.deciderArguments("Qwen") == ["--decider", "qwen-decision"])
+        #expect(BrainLaunch.deciderArguments("--provider") == [])  // a stored value never becomes a flag
+        #expect(BrainLaunch.decider(named: "gone").name == "Automatic")
+        #expect(BrainLaunch.brainKeyAccounts(provider: "DeepSeek", liveProvider: "gemini-live:x", decider: "Qwen")
+            == ["DEEPSEEK_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "QWEN_DECISION_API_KEY"])
+        #expect(!BrainLaunch.brainKeyAccounts(provider: "DeepSeek", liveProvider: "gemini-live:x")
+            .contains("QWEN_DECISION_API_KEY"))
+        #expect(Disclosure.recipients(provider: "DeepSeek", liveProvider: nil, openAIKey: false, decider: "Qwen")
+            .contains("Alibaba Qwen"))
+        #expect(!Disclosure.recipients(provider: "DeepSeek", liveProvider: nil, openAIKey: false)
+            .contains("Alibaba Qwen"))
     }
 
     @Test func childEnvironmentCarriesKeysAndOnlyTheirNames() {

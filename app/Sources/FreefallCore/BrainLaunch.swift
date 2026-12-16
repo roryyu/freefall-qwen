@@ -58,21 +58,56 @@ public enum BrainLaunch {
                  defaultModel: "demo", keyHint: "A scripted model for a first look: no key, no network"),
     ]
 
+    /// A decision model the app can pick for the brain it starts (`serve --decider`):
+    /// the fast backend behind the safety gate and the step checks.
+    public struct Decider: Equatable, Sendable {
+        public let name: String  // shown in the UI and stored in UserDefaults
+        public let spec: String  // brain decider spec; "" = the brain's own choice
+        public let keyAccount: String?  // Keychain account = env var name
+        public let company: String?  // who receives the action text, for the disclosure
+        public let hint: String
+    }
+
+    public static let deciders: [Decider] = [
+        Decider(name: "Automatic", spec: "", keyAccount: nil, company: nil,
+                hint: "The brain's own choice: its config file, else the offline check."),
+        Decider(name: "Qwen", spec: "qwen-decision", keyAccount: "QWEN_DECISION_API_KEY", company: "Alibaba Qwen",
+                hint: "Qwen decision model (千问). Reads text only; paste QWEN_DECISION_API_KEY below."),
+    ]
+
+    /// Unknown or stored-but-removed names fall back to Automatic.
+    public static func decider(named name: String) -> Decider {
+        deciders.first { $0.name.lowercased() == name.lowercased() } ?? deciders[0]
+    }
+
+    /// Extra `serve` arguments for the picked decider. Only specs from the
+    /// list pass, so a stored value can never inject another flag.
+    public static func deciderArguments(_ name: String) -> [String] {
+        let d = decider(named: name)
+        return d.spec.isEmpty ? [] : ["--decider", d.spec]
+    }
+
     /// Every Keychain account the app can store (Settings > Models > API keys).
-    public static var keyAccounts: [String] { providers.compactMap(\.keyAccount) }
+    public static var keyAccounts: [String] {
+        var out = providers.compactMap(\.keyAccount)
+        for a in deciders.compactMap(\.keyAccount) where !out.contains(a) { out.append(a) }
+        return out
+    }
 
     /// The accounts handed to the brain the app starts: the selected
     /// provider's key, the Live model's key, and the OpenAI key, which the
     /// brain uses for push-to-talk speech-to-text and the safety checker (it
-    /// falls back to an offline checker without one). Other saved keys stay
-    /// in the Keychain.
-    public static func brainKeyAccounts(provider name: String, liveProvider: String) -> [String] {
+    /// falls back to an offline checker without one), and the picked
+    /// decider's key. Other saved keys stay in the Keychain.
+    public static func brainKeyAccounts(provider name: String, liveProvider: String, decider: String = "") -> [String] {
         let liveVendor = liveProvider.split(separator: ":").first.map { $0.lowercased() } ?? ""
         let liveKey = ["gemini-live": "GEMINI_API_KEY", "gemini": "GEMINI_API_KEY",
                        "openai-realtime": "OPENAI_API_KEY", "realtime": "OPENAI_API_KEY",
                        "openai": "OPENAI_API_KEY"][liveVendor]
         var out: [String] = []
-        for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY"].compactMap({ $0 }) where !out.contains(a) {
+        let deciderKey = BrainLaunch.decider(named: decider).keyAccount
+        for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY", deciderKey].compactMap({ $0 })
+        where !out.contains(a) {
             out.append(a)
         }
         return out

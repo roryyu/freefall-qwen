@@ -106,7 +106,7 @@ flowchart LR
 - **Speak your language.** `--stt-language es` (or fr, de, pt-BR, ar, hi, zh, ja, ko, ru ...) goes to speech-to-text and tells the planner how to read you; commands stay English.
 - **Instant commands, no model.** "Scroll down", "next tab", "zoom in", "press cmd+t", "click", "type hello", "open Safari", and "again" or "a little more" after a scroll run in about a millisecond with no model call and no key, through the same safety gate and mode as everything else. Anything else goes to the model. See [Command grammar](#command-grammar).
 - **Commands run as they stream.** The planner writes one command per line (`click`, `type`, `press`, `drag`, `scroll`, ...) and each line runs the moment it is complete.
-- **Fast decision model.** Bounded questions (is this speech for me, is the step done, is this action risky, is the plan stale) go to a typed decision backend: OpenAI Decisions, structured output from any provider, TypeSafe, or an offline heuristic.
+- **Fast decision model.** Bounded questions (is this speech for me, is the step done, is this action risky, is the plan stale) go to a typed decision backend: OpenAI Decisions, structured output from any provider, TypeSafe, the Qwen (千问) decision model, or an offline heuristic. See [Qwen decision model](#qwen-decision-model).
 - **Realtime and computer-use models.** OpenAI Realtime, Gemini Live and Gemini Computer Use are supported providers.
 - **Live mode (preview).** An always-on voice and screen session: one realtime model hears you, watches the screen and acts through tools while you talk. See [Live mode](#live-mode-preview).
 - **Six clocks.** Every action logs observation, transport, inference, dispatch, app response and feedback time to local JSONL. `freefall replay` prints the table; `freefall bench` measures capture and provider latency.
@@ -213,7 +213,7 @@ make app-debug                       # same with a faster debug build
 
 Every ad-hoc build has a new signature, and macOS ties Screen Recording, Accessibility, Input Monitoring and Microphone to it, so after a rebuild those permissions quietly stop working (System Settings still shows them on, for the old build). If you rebuild often, use `make app-stable`: it creates a self-signed signing identity in its own keychain on the first run (`app/scripts/local-identity.sh`) and signs every later build with it, so the permissions you grant once are kept. The identity stays on your Mac and is not a Developer ID. Switching an existing install from ad-hoc to `make app-stable` needs one last round of granting.
 
-When nothing answers at the brain URL (`ws://127.0.0.1:8765/v1/session` by default), the app starts the brain from this folder's `.venv` (or with `uv run`) using the model you picked, and stops it when you quit. The key you paste in onboarding or Settings is stored in your login Keychain and handed only to that brain process, as its environment: never over the network, never to files or logs. Saving a key or picking another model restarts that brain, so a pasted key works right away. If something is missing, the popover says what to run. The brain's log is `~/Library/Logs/Freefall/brain.log`.
+When nothing answers at the brain URL (`ws://127.0.0.1:8765/v1/session` by default), the app starts the brain from this folder's `.venv` (or with `uv run`) using the model you picked, and stops it when you quit. The key you paste in onboarding or Settings is stored in your login Keychain and handed only to that brain process, as its environment: never over the network, never to files or logs. Saving a key or picking another model or decision model restarts that brain, so a pasted key works right away. Settings > Models > Decision model picks the decision backend for that brain (Automatic, or Qwen); see [Qwen decision model](#qwen-decision-model). If something is missing, the popover says what to run. The brain's log is `~/Library/Logs/Freefall/brain.log`.
 
 To run the brain yourself (another port, a remote machine, your own keys from the environment), start it first and the app uses it as is, or turn off "Start the brain automatically" in Settings. Keys saved in the app are not sent to a brain you started; export them before `freefall serve`:
 
@@ -365,6 +365,33 @@ Keys are read from environment variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
 
 Pointer lane (optional): with `FREEFALL_POINTER=dexter` and `FREEFALL_DEXTER_URL=ws://host:port/ws` pointing at a running Dexter-1 server, the planner can write `point "Click the \"Apply\" button"` and a small pointer model finds the target. The clicks, scrolls and drags it returns go through the same safety gate and modes. It only sees frames of the one app the client targets. On an M1 Pro (MLX) a step takes about 0.95 s; a 4090-class GPU is built for about 0.13 s. `freefall doctor` checks the connection. The instruction text and the app's frames go to that server: for a remote one use `wss://` or an SSH tunnel and set `DEXTER_SERVER_KEY` (server) and `FREEFALL_DEXTER_KEY` (Freefall); `ws://` to another host is refused unless `FREEFALL_DEXTER_ALLOW_CLEARTEXT=1`.
 
+### Qwen decision model
+
+`--decider qwen-decision[:<model>]` (alias `qianwen`) sends the decision questions to the Qwen (千问) decision model on Alibaba's System One endpoint (`POST <base>/systemone`, the same request shape as Jev and Nemotron).
+
+| Setting | Value |
+|---|---|
+| Key | `QWEN_DECISION_API_KEY`, else `DECISION_API_KEY` (`--key-env qwen-decision=NAME` for another variable) |
+| Endpoint | `https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1`; override with `FREEFALL_QWEN_DECISION_BASE_URL` or `base_urls.qwen-decision` in the user config |
+| Model | `decision-model` unless the spec names one (`qwen-decision:<model>`) |
+
+- **Text only.** Frames are never sent to it: a screenshot question is judged from the task, plan and accessibility text, and the safety gate keeps its offline check as a floor. A question with only a screenshot fails, so Live mode's `check` tool and MCP `decide` do not work with it.
+- **Fails closed.** Rate limits (HTTP 429 or 529) are retried twice with backoff. Any other error status, or a reply that is not a complete, well-formed answer set, makes the safety gate ask instead of reading it as "no risk". Errors never echo the reply body, the URL or the key.
+- **Who receives what.** The task text, the planned action and the accessibility text of the app in use go to Alibaba Qwen for each check. The app's disclosure names "Alibaba Qwen" while it is picked.
+
+Command line (Freefall reads keys from the environment and does not load `.env` by itself):
+
+```bash
+set -a; . ./.env; set +a                       # QWEN_DECISION_API_KEY and your planner's key
+freefall doctor                                # lists qwen-decision under Provider keys
+freefall run --dry-run --text "search for Jev in the browser" \
+  --provider deepseek:deepseek-flash --decider qwen-decision
+```
+
+In the app: Settings > Models > Decision model > **Qwen**, then paste the key under API keys (pick `QWEN_DECISION_API_KEY`). The app passes `--decider qwen-decision` and that key to the brain it starts. A brain you start yourself uses its own flags and environment (`freefall serve --decider qwen-decision`, or `decider = "qwen-decision"` in `~/.config/freefall/config.toml`).
+
+Qwen speech-to-text is not supported yet: the token-plan endpoint lists `qwen-audio-3.0-asr-flash`, but it refused every HTTP request shape tried so far.
+
 ## Why it feels fast
 
 - **Continuous screen, not screenshot turns.** Frames stream in as the screen changes, so the planner always sees a recent picture without waiting for a capture step.
@@ -464,7 +491,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 **Do I need an API key?** Not to try it: the Demo model is scripted and runs offline, and a local model through Ollama needs no key. For real work, one OpenRouter key gives you most models; OpenAI, Anthropic and Gemini keys work directly.
 
-**Where do my keys go?** The app keeps them in your login Keychain and passes the ones the brain needs (your model's key, the Live model's key, and OpenAI's for voice) to the brain it starts, as environment variables of that one process. A brain you start yourself, and the command line, read your environment instead. Keys are never written to files or logs, and provider errors that echo a key back are scrubbed before they are shown or logged.
+**Where do my keys go?** The app keeps them in your login Keychain and passes the ones the brain needs (your model's key, the Live model's key, OpenAI's for voice, and the decision model's key when you picked one) to the brain it starts, as environment variables of that one process. A brain you start yourself, and the command line, read your environment instead. Keys are never written to files or logs, and provider errors that echo a key back are scrubbed before they are shown or logged.
 
 **What leaves my Mac?** Your whole screen while Freefall runs (or one app's windows in Private mode), your voice while you hold the talk shortcut (⌃Space by default) or while Live is on, and the text of the app you are using, sent to the providers you picked. See [What leaves your computer](#what-leaves-your-computer). There is no telemetry. Pick a local model if nothing should leave the machine.
 
